@@ -1,6 +1,6 @@
 // ===== ÄNDRA BARA DEN HÄR RADEN =====
 // Klistra in webbappens adress från Apps Script (den slutar på /exec)
-const SCRIPT_URL = 'KLISTRA_IN_ADRESSEN_HÄR';
+const SCRIPT_URL = 'https://script.google.com/a/macros/edu.huddinge.se/s/AKfycbwT8mY_wvF-4JJX_nXxKGIJ7afVQISxWpuaecy5yQQricIXwl3Q_Ea_XiNXHk5Ih1IJyQ/exec';
 // ====================================
 
 const INTERVALL = 3000; // hur ofta tavlan och lärarrutan hämtar nya ord (ms)
