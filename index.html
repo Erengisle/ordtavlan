@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ordtavlan</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="config.js"></script>
+<style>
+:root{
+  --bg:#f6f4ef; --ink:#1d1d1f; --mjuk:#6b6b70;
+  --S:#1f5fa6; --S-bg:#e5eef9;
+  --V:#b23b27; --V-bg:#fbe9e4;
+  --O:#367446; --O-bg:#e6f2e8;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+[hidden]{display:none!important}
+
+#start{max-width:560px;margin:10vh auto;padding:2rem}
+#start h1{font-size:2.4rem;margin:0 0 .3rem}
+#start p{color:var(--mjuk);line-height:1.5}
+#start label{display:block;font-weight:600;margin:1.5rem 0 .4rem}
+#start input{font-size:1.5rem;padding:.6rem .8rem;width:100%;border:2px solid #ccc;border-radius:10px}
+#start button{margin-top:1rem;font-size:1.2rem;padding:.7rem 1.6rem;border:0;border-radius:10px;background:var(--ink);color:#fff;cursor:pointer}
+.varning{background:#fff3cd;border:1px solid #e6c65c;padding:1rem;border-radius:10px;color:#5c4500!important}
+
+#tavla{display:flex;flex-direction:column;height:100vh}
+header{display:flex;align-items:center;gap:1.5rem;padding:.9rem 1.5rem}
+.adress{font-size:1.15rem;color:var(--mjuk);line-height:1.4}
+.adress b{color:var(--ink)}
+.adress .kod{font-size:1.9rem;letter-spacing:.06em;color:var(--ink);font-weight:700}
+#raknare{margin-left:auto;font-size:1.35rem;text-align:right;line-height:1.3}
+#raknare b{font-size:2rem;display:inline-block}
+#raknare b.puls{animation:puls .8s}
+#qr{width:104px;height:104px;flex:none;cursor:zoom-in;background:#fff;padding:6px;border-radius:10px}
+#qr img,#qr canvas{width:100%!important;height:100%!important;display:block}
+#qr.stor{position:fixed;inset:0;margin:auto;width:min(72vh,72vw);height:min(72vh,72vw);padding:24px;z-index:10;cursor:zoom-out;box-shadow:0 0 0 100vmax rgba(0,0,0,.55)}
+
+main{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;padding:0 1.5rem 1.5rem;min-height:0}
+.kol{border-radius:18px;padding:1rem 1.1rem;display:flex;flex-direction:column;min-height:0;outline:3px dashed transparent;outline-offset:-6px;transition:outline-color .15s}
+.kol h2{margin:0 0 .9rem;font-size:1.7rem;display:flex;align-items:baseline;gap:.5rem}
+.kol h2 small{font-size:1rem;font-weight:500;color:var(--mjuk)}
+.kol[data-c=S]{background:var(--S-bg);color:var(--S)}
+.kol[data-c=V]{background:var(--V-bg);color:var(--V)}
+.kol[data-c=O]{background:var(--O-bg);color:var(--O)}
+.kol.over{outline-color:currentColor}
+.lista{display:flex;flex-wrap:wrap;align-content:flex-start;gap:.55rem;overflow-y:auto;padding:.5rem .2rem}
+
+.ord{position:relative;background:#fff;color:var(--ink);border-radius:999px;padding:.28em .85em;font-weight:600;font-size:1.6rem;cursor:pointer;user-select:none;
+     box-shadow:0 1px 3px rgba(0,0,0,.1);transition:font-size .5s ease,opacity .3s;border-left:5px solid currentColor}
+.kol[data-c=S] .ord{border-left-color:var(--S)}
+.kol[data-c=V] .ord{border-left-color:var(--V)}
+.kol[data-c=O] .ord{border-left-color:var(--O)}
+.ord .n{font-weight:500;color:var(--mjuk);margin-left:.4em;font-size:.72em}
+.ord.delad{box-shadow:0 0 0 2px #d9ad2b}
+.ord.klar{opacity:.33;text-decoration:line-through}
+.ord .x{display:none;position:absolute;top:-.55rem;right:-.55rem;width:1.5rem;height:1.5rem;border-radius:50%;border:0;
+        background:#444;color:#fff;font-size:.9rem;line-height:1.5rem;padding:0;cursor:pointer}
+.ord:hover .x{display:block}
+.ord.ny{animation:ny .8s ease-out}
+.ord.puls{animation:puls .8s}
+@keyframes ny{0%{transform:scale(.5);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+@keyframes puls{0%{transform:scale(1)}35%{transform:scale(1.14)}100%{transform:scale(1)}}
+
+#status{position:fixed;bottom:.4rem;left:50%;transform:translateX(-50%);color:var(--mjuk);font-size:.95rem}
+#hjalp{position:fixed;bottom:.4rem;right:.8rem;font-size:.8rem;color:#aaa}
+#hjalp a{color:#aaa}
+</style>
+</head>
+<body>
+
+<div id="start" hidden>
+  <h1>Ordtavlan</h1>
+  <p>Eleverna skickar ord de inte förstår och sorterar dem som substantiv, verb eller övrigt. Orden dyker upp här.</p>
+  <p id="saknas" class="varning" hidden>Adressen till Apps Script saknas i <b>config.js</b>. Se README.</p>
+  <form id="startform">
+    <label for="nykod">Kod för passet</label>
+    <input id="nykod" autocomplete="off" placeholder="t.ex. naa24-text3">
+    <button>Öppna tavlan</button>
+  </form>
+  <p>Samma kod igen = samma ord som förra gången. Ny kod = tom tavla.</p>
+</div>
+
+<div id="tavla" hidden>
+  <header>
+    <div id="qr" title="Klicka för att förstora"></div>
+    <div class="adress">
+      Gå till <b id="elevadress"></b><br>
+      Kod: <span class="kod" id="kod"></span>
+    </div>
+    <div id="raknare"><b id="antalElever">0</b> elever har skickat <b id="antalOrd">0</b> ord</div>
+  </header>
+  <main id="main">
+    <section class="kol" data-c="S"><h2>Substantiv <small></small></h2><div class="lista"></div></section>
+    <section class="kol" data-c="V"><h2>Verb <small></small></h2><div class="lista"></div></section>
+    <section class="kol" data-c="O"><h2>Övrigt <small></small></h2><div class="lista"></div></section>
+  </main>
+  <div id="status"></div>
+  <div id="hjalp"><a id="lararlank" target="_blank" rel="noopener">·</a></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const kod = normKod(new URLSearchParams(location.search).get('s'));
+
+if (!kod || adressSaknas()) {
+  $('start').hidden = false;
+  $('saknas').hidden = !adressSaknas();
+  const tecken = 'abcdefghjkmnpqrstuvwxyz23456789';
+  $('nykod').value = kod || Array.from({ length: 4 }, () => tecken[Math.floor(Math.random() * tecken.length)]).join('');
+  $('startform').addEventListener('submit', e => {
+    e.preventDefault();
+    const k = normKod($('nykod').value);
+    if (k) location.search = '?s=' + encodeURIComponent(k);
+  });
+} else {
+  starta();
+}
+
+function starta() {
+  $('tavla').hidden = false;
+  document.title = 'Ordtavlan · ' + kod;
+  const elevUrl = new URL('elev.html?s=' + encodeURIComponent(kod), location.href).href;
+  $('elevadress').textContent = elevUrl.replace(/^https?:\/\//, '').replace(/\?.*$/, '');
+  $('kod').textContent = kod;
+  $('lararlank').href = 'larare.html?s=' + encodeURIComponent(kod);
+  $('lararlank').title = 'Lärarruta (öppna på en annan skärm)';
+
+  if (window.QRCode) new QRCode($('qr'), { text: elevUrl, width: 512, height: 512, correctLevel: QRCode.CorrectLevel.M });
+  else $('qr').hidden = true;
+  $('qr').addEventListener('click', () => $('qr').classList.toggle('stor'));
+
+  const klient = startaKlient(kod, rita, t => $('status').textContent = t);
+  const element = new Map();
+  let sistaElever = 0, sistaOrd = 0;
+
+  function rita(data) {
+    const { lista, elever } = aggregera(data);
+    const synliga = lista.filter(o => !o.dold);
+    const finns = new Set();
+    for (const kol of document.querySelectorAll('.kol')) {
+      const c = kol.dataset.c;
+      const ord = synliga.filter(o => o.c === c)
+        .sort((a, b) => (a.klar - b.klar) || (b.n - a.n) || (a.forst - b.forst));
+      kol.querySelector('h2 small').textContent = ord.length ? ord.length + ' ord' : '';
+      const box = kol.querySelector('.lista');
+      for (const o of ord) {
+        finns.add(o.w);
+        let el = element.get(o.w);
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'ord';
+          el.draggable = true;
+          el.dataset.w = o.w;
+          el.innerHTML = '<span class="t"></span><span class="n"></span><button class="x" title="Ta bort från tavlan">×</button>';
+          el.querySelector('.t').textContent = o.w;
+          el.dataset.n = 0;
+          if (data.forstaRitningKlar) el.classList.add('ny');
+          element.set(o.w, el);
+        } else if (o.n > +el.dataset.n) {
+          el.classList.remove('puls'); void el.offsetWidth; el.classList.add('puls');
+        }
+        el.dataset.n = o.n;
+        el.dataset.utanfor = o.utanfor ? '1' : '0';
+        el.querySelector('.n').textContent = o.n > 1 ? '×' + o.n : '';
+        el.style.fontSize = (1.6 + Math.min(o.n - 1, 8) * 0.22) + 'rem';
+        el.classList.toggle('klar', o.klar);
+        el.classList.toggle('delad', o.delad);
+        el.title = o.delad
+          ? 'Eleverna valde olika: ' + Object.entries(o.rost).filter(([, v]) => v).map(([k, v]) => v + ' ' + KLASSNAMN[k].toLowerCase()).join(', ')
+          : '';
+        box.appendChild(el);
+      }
+    }
+    for (const [w, el] of element) if (!finns.has(w)) { el.remove(); element.delete(w); }
+    data.forstaRitningKlar = true;
+
+    const ne = elever.size, no = synliga.length;
+    if (ne !== sistaElever) pulsa('antalElever', ne);
+    if (no !== sistaOrd) pulsa('antalOrd', no);
+    sistaElever = ne; sistaOrd = no;
+  }
+
+  function pulsa(id, v) {
+    const el = $(id);
+    el.textContent = v;
+    el.classList.remove('puls'); void el.offsetWidth; el.classList.add('puls');
+  }
+
+  const main = $('main');
+  main.addEventListener('click', e => {
+    const el = e.target.closest('.ord');
+    if (!el) return;
+    const w = el.dataset.w;
+    if (e.target.closest('.x')) klient.andra(w, { st: 'dold' });
+    else {
+      // ord utanför texten som läraren valt att visa ska fortsätta synas när de avmarkeras
+      const tillbaka = el.dataset.utanfor === '1' ? 'visa' : '';
+      klient.andra(w, { st: el.classList.contains('klar') ? tillbaka : 'klar' });
+    }
+  });
+  main.addEventListener('dragstart', e => {
+    const el = e.target.closest('.ord');
+    if (el) e.dataTransfer.setData('text/plain', el.dataset.w);
+  });
+  for (const kol of document.querySelectorAll('.kol')) {
+    kol.addEventListener('dragover', e => { e.preventDefault(); kol.classList.add('over'); });
+    kol.addEventListener('dragleave', e => { if (!kol.contains(e.relatedTarget)) kol.classList.remove('over'); });
+    kol.addEventListener('drop', e => {
+      e.preventDefault();
+      kol.classList.remove('over');
+      const w = e.dataTransfer.getData('text/plain');
+      if (w) klient.andra(w, { c: kol.dataset.c });
+    });
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ordtavlan · lärare</title>
+<script src="config.js"></script>
+<style>
+:root{--bg:#f4f4f2;--ink:#1d1d1f;--mjuk:#6b6b70;--gron:#2f8a4a;--gul:#c99a1c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+[hidden]{display:none!important}
+.sida{max-width:900px;margin:0 auto;padding:1rem}
+h1{font-size:1.3rem;margin:.3rem 0 .8rem}
+h2{font-size:1rem;color:var(--mjuk);margin:1.6rem 0 .6rem}
+input,textarea{font:inherit;padding:.5rem .6rem;border:1px solid #bbb;border-radius:8px;background:#fff}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:.5rem .9rem;background:var(--ink);color:#fff}
+details{background:#fff;border-radius:12px;padding:.7rem 1rem;margin-bottom:1rem}
+summary{cursor:pointer;font-weight:600}
+.rad{display:flex;gap:.5rem;align-items:center;margin-top:.7rem;flex-wrap:wrap}
+textarea{width:100%;min-height:9rem;margin-top:.5rem}
+.liten{color:var(--mjuk);font-size:.85rem}
+#summa{font-size:1.25rem;margin:.2rem 0 1rem}
+#summa b{font-size:1.6rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.5rem}
+.elev{background:#fff;border-radius:10px;padding:.55rem .7rem;border-left:6px solid #ccc;cursor:pointer;transition:background .3s}
+.elev .namn{font-weight:600}
+.elev .info{font-size:.82rem;color:var(--mjuk)}
+.elev.aktiv{border-left-color:var(--gron)}
+.elev.tyst{border-left-color:var(--gul)}
+.elev.inaktiv{opacity:.6}
+.elev .ordlista{font-size:.82rem;margin-top:.35rem;display:none}
+.elev.oppen .ordlista{display:block}
+.elev .ordlista s{color:#a33}
+.elev.blink{animation:blink 1.6s ease-out}
+@keyframes blink{0%{background:#d8f2df}100%{background:#fff}}
+.dold{display:inline-flex;gap:.4rem;align-items:center;background:#fff;border-radius:999px;padding:.25rem .3rem .25rem .8rem;margin:0 .3rem .3rem 0}
+.dold button{padding:.2rem .6rem;font-size:.8rem;background:#555}
+#status{color:#a33;min-height:1.2em}
+</style>
+</head>
+<body>
+<div class="sida">
+
+  <form id="vyKod" hidden>
+    <h1>Lärarruta – skriv passets kod</h1>
+    <div class="rad"><input id="kodInput" autocomplete="off"><button>Öppna</button></div>
+  </form>
+
+  <div id="vyPanel" hidden>
+    <h1>Lärarruta · kod <span id="kod"></span></h1>
+    <p class="liten">Visa inte den här sidan på projektorn. Klicka på en elev för att se vilka ord eleven har skickat.</p>
+
+    <details id="listruta">
+      <summary>Klasslista <span id="listnamnVisa" class="liten"></span></summary>
+      <div class="rad">
+        <input id="klass" list="sparade" placeholder="Klass, t.ex. NAA24">
+        <datalist id="sparade"></datalist>
+      </div>
+      <textarea id="namnlista" placeholder="Ett förnamn per rad"></textarea>
+      <div class="rad"><button id="sparaLista" type="button">Spara listan</button>
+        <span class="liten">Listan sparas bara i den här webbläsaren och skickas aldrig någonstans.</span></div>
+    </details>
+
+    <details id="textruta">
+      <summary>Texten (valfritt) <span id="textInfo" class="liten"></span></summary>
+      <p class="liten">Klistra in texten ni läser. Då kontrolleras elevernas ord mot den. Ord som inte finns i texten hamnar här i lärarrutan i stället för på tavlan. Böjda former godtas, till exempel <i>utvandra</i> när texten har <i>utvandrade</i>.</p>
+      <textarea id="text" placeholder="Klistra in texten här"></textarea>
+      <div class="rad"><button id="sparaText" type="button">Spara texten</button><span id="textSvar" class="liten"></span></div>
+    </details>
+
+    <div id="summa"></div>
+    <div id="status"></div>
+    <div class="grid" id="elever"></div>
+
+    <div id="okandaRuta" hidden>
+      <h2>Namn som inte finns i klasslistan</h2>
+      <div class="grid" id="okanda"></div>
+    </div>
+
+    <div id="utanforRuta" hidden>
+      <h2>Ord som inte finns i texten (syns inte på tavlan)</h2>
+      <div id="utanfor"></div>
+    </div>
+
+    <div id="doldaRuta" hidden>
+      <h2>Ord du har tagit bort från tavlan</h2>
+      <div id="dolda"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const kod = normKod(new URLSearchParams(location.search).get('s'));
+const oppna = new Set();
+let forraAntal = new Map(), forstaGang = true;
+
+if (!kod) {
+  $('vyKod').hidden = false;
+  $('vyKod').addEventListener('submit', e => {
+    e.preventDefault();
+    const k = normKod($('kodInput').value);
+    if (k) location.search = '?s=' + encodeURIComponent(k);
+  });
+} else if (adressSaknas()) {
+  document.body.innerHTML = '<p style="padding:2rem">Adressen till Apps Script saknas i config.js.</p>';
+} else {
+  starta();
+}
+
+function starta() {
+  $('vyPanel').hidden = false;
+  $('kod').textContent = kod;
+  document.title = 'Lärarruta · ' + kod;
+
+  // Klasslistor
+  const listor = store.get('ordtavlan_listor', {});
+  const fyllDatalist = () => {
+    $('sparade').innerHTML = '';
+    for (const k of Object.keys(listor)) { const o = document.createElement('option'); o.value = k; $('sparade').appendChild(o); }
+  };
+  fyllDatalist();
+  const vald = store.get('ordtavlan_vald_lista', '');
+  if (vald && listor[vald] != null) { $('klass').value = vald; $('namnlista').value = listor[vald]; }
+  else $('listruta').open = true;
+  $('listnamnVisa').textContent = vald ? '· ' + vald : '';
+  $('klass').addEventListener('change', () => {
+    const k = $('klass').value.trim();
+    if (listor[k] != null) { $('namnlista').value = listor[k]; store.set('ordtavlan_vald_lista', k); $('listnamnVisa').textContent = '· ' + k; rita(klient.data); }
+  });
+  $('sparaLista').addEventListener('click', () => {
+    const k = $('klass').value.trim() || 'Klass';
+    $('klass').value = k;
+    listor[k] = $('namnlista').value;
+    store.set('ordtavlan_listor', listor);
+    store.set('ordtavlan_vald_lista', k);
+    $('listnamnVisa').textContent = '· ' + k;
+    fyllDatalist();
+    $('listruta').open = false;
+    rita(klient.data);
+  });
+  $('namnlista').addEventListener('input', () => rita(klient.data));
+
+  const klient = startaKlient(kod, rita, t => $('status').textContent = t);
+
+  // Texten
+  apiText(kod).then(r => {
+    if (r.ok && r.ord && r.ord.length) $('textInfo').textContent = '· sparad (' + r.ord.length + ' olika ord)';
+    else $('textInfo').textContent = '· ingen text sparad – alla ord visas';
+  }).catch(() => {});
+  $('sparaText').addEventListener('click', async () => {
+    $('textSvar').textContent = 'Sparar …';
+    try {
+      const r = await apiPost({ action: 'text', s: kod, text: $('text').value });
+      if (r.ok) {
+        $('textSvar').textContent = r.antal ? 'Sparat. ' + r.antal + ' olika ord. Gäller ord som skickas från och med nu.' : 'Texten är borttagen. Alla ord visas.';
+        $('textInfo').textContent = r.antal ? '· sparad (' + r.antal + ' olika ord)' : '· ingen text sparad – alla ord visas';
+        $('text').value = '';
+      } else $('textSvar').textContent = r.error || 'Det gick inte att spara.';
+    } catch (e) { $('textSvar').textContent = 'Det gick inte att spara.'; }
+  });
+
+  function klasslista() {
+    const sett = new Set(), ut = [];
+    for (const n of $('namnlista').value.split(/[\n,;]+/)) {
+      const namn = normNamn(n);
+      if (namn && !sett.has(namn.toLowerCase())) { sett.add(namn.toLowerCase()); ut.push(namn); }
+    }
+    return ut.sort((a, b) => a.localeCompare(b, 'sv'));
+  }
+
+  function sedan(ts) {
+    if (!ts) return '';
+    const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (s < 60) return 'nyss';
+    const m = Math.round(s / 60);
+    return 'för ' + m + ' min sedan';
+  }
+
+  function kort(namn, e, dolda) {
+    const d = document.createElement('div');
+    const nyckel = namn.toLowerCase();
+    d.className = 'elev';
+    d.dataset.k = nyckel;
+    const antal = e ? [...e.ord].filter(w => !dolda.has(w)).length : 0;
+    if (!e) d.classList.add('inaktiv');
+    else if (Date.now() - e.senast > 5 * 60 * 1000) d.classList.add('tyst');
+    else d.classList.add('aktiv');
+    if (oppna.has(nyckel)) d.classList.add('oppen');
+    d.innerHTML = '<div class="namn"></div><div class="info"></div><div class="ordlista"></div>';
+    d.querySelector('.namn').textContent = namn;
+    d.querySelector('.info').textContent = e ? antal + ' ord · ' + sedan(e.senast) : 'inget skickat';
+    if (e) {
+      const ol = d.querySelector('.ordlista');
+      [...e.ord].forEach((w, i) => {
+        if (i) ol.appendChild(document.createTextNode(', '));
+        const el = document.createElement(dolda.has(w) ? 's' : 'span');
+        el.textContent = w;
+        ol.appendChild(el);
+      });
+    }
+    const forra = forraAntal.get(nyckel);
+    if (!forstaGang && e && antal > (forra || 0)) d.classList.add('blink');
+    forraAntal.set(nyckel, antal);
+    d.addEventListener('click', () => {
+      oppna.has(nyckel) ? oppna.delete(nyckel) : oppna.add(nyckel);
+      d.classList.toggle('oppen');
+    });
+    return d;
+  }
+
+  function rita(data) {
+    const { lista, elever } = aggregera(data);
+    const dolda = new Set(lista.filter(o => o.dold).map(o => o.w));
+    const roster = klasslista();
+    const anvanda = new Set();
+
+    // Matcha klasslistan mot inskickade namn (exakt, annars på första ordet i namnet)
+    const matchning = roster.map(n => {
+      const k = n.toLowerCase();
+      if (elever.has(k) && !anvanda.has(k)) { anvanda.add(k); return [n, elever.get(k)]; }
+      const forsta = k.split(' ')[0];
+      for (const [ek, ev] of elever) {
+        if (!anvanda.has(ek) && ek.split(' ')[0] === forsta) { anvanda.add(ek); return [n, ev]; }
+      }
+      return [n, null];
+    });
+
+    const box = $('elever');
+    box.innerHTML = '';
+    for (const [n, e] of matchning) box.appendChild(kort(n, e, dolda));
+
+    const okanda = [...elever.entries()].filter(([k]) => !anvanda.has(k));
+    $('okandaRuta').hidden = !okanda.length;
+    const ob = $('okanda');
+    ob.innerHTML = '';
+    for (const [, e] of okanda.sort((a, b) => a[1].namn.localeCompare(b[1].namn, 'sv'))) ob.appendChild(kort(e.namn, e, dolda));
+    if (roster.length === 0) $('okandaRuta').querySelector('h2').textContent = 'Elever som har skickat ord';
+    else $('okandaRuta').querySelector('h2').textContent = 'Namn som inte finns i klasslistan';
+
+    const aktiva = matchning.filter(([, e]) => e).length;
+    $('summa').innerHTML = roster.length
+      ? '<b>' + aktiva + '</b> av ' + roster.length + ' har skickat ord' + (okanda.length ? ' <span class="liten">(+ ' + okanda.length + ' okända namn)</span>' : '')
+      : '<b>' + elever.size + '</b> elever har skickat ord <span class="liten">– lägg in klasslistan för att se vilka som inte har gjort det</span>';
+
+    const ur = $('utanfor');
+    ur.innerHTML = '';
+    const utanfor = lista.filter(o => o.utanfor && !o.bortagen && o.dold);
+    for (const o of utanfor) {
+      const s = document.createElement('span');
+      s.className = 'dold';
+      s.innerHTML = '<span></span><button type="button">Visa på tavlan</button>';
+      s.firstChild.textContent = o.w + (o.n > 1 ? ' ×' + o.n : '');
+      s.querySelector('button').addEventListener('click', () => klient.andra(o.w, { st: 'visa' }));
+      ur.appendChild(s);
+    }
+    $('utanforRuta').hidden = !utanfor.length;
+
+    const dr = $('dolda');
+    dr.innerHTML = '';
+    const borttagna = lista.filter(o => o.bortagen).map(o => o.w);
+    for (const w of borttagna) {
+      const s = document.createElement('span');
+      s.className = 'dold';
+      s.innerHTML = '<span></span><button type="button">Visa igen</button>';
+      s.firstChild.textContent = w;
+      s.querySelector('button').addEventListener('click', () => klient.andra(w, { st: lista.find(o => o.w === w).utanfor ? 'visa' : '' }));
+      dr.appendChild(s);
+    }
+    $('doldaRuta').hidden = !borttagna.length;
+    forstaGang = false;
+  }
+}
+</script>
+</body>
+</html>

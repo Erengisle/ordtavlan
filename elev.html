@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skicka ord</title>
+<script src="config.js"></script>
+<style>
+:root{--bg:#f6f4ef;--ink:#1d1d1f;--mjuk:#6b6b70;--S:#1f5fa6;--V:#b23b27;--O:#367446;--S-bg:#e5eef9;--V-bg:#fbe9e4;--O-bg:#e6f2e8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:17px}
+[hidden]{display:none!important}
+.sida{max-width:520px;margin:0 auto;padding:1.2rem 1rem 3rem}
+h1{font-size:1.5rem;margin:.5rem 0 1rem}
+label{display:block;font-weight:600;margin-bottom:.4rem}
+input{font-size:1.3rem;padding:.65rem .8rem;width:100%;border:2px solid #ccc;border-radius:12px;background:#fff}
+input:focus{outline:none;border-color:var(--ink)}
+button{font:inherit;cursor:pointer}
+.stor{display:block;width:100%;margin-top:.8rem;font-size:1.15rem;padding:.8rem;border:0;border-radius:12px;background:var(--ink);color:#fff}
+.stor:disabled{background:#bbb}
+.topp{display:flex;justify-content:space-between;align-items:center;color:var(--mjuk);font-size:.9rem;margin-bottom:.8rem}
+.topp button{background:none;border:0;color:var(--mjuk);text-decoration:underline;padding:0}
+.knappar{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.7rem}
+.knappar button{border:0;border-radius:12px;padding:.9rem .2rem;font-size:1.05rem;font-weight:600;color:#fff}
+.knappar [data-c=S]{background:var(--S)} .knappar [data-c=V]{background:var(--V)} .knappar [data-c=O]{background:var(--O)}
+.knappar button:active{transform:scale(.96)}
+.tips{color:var(--mjuk);font-size:.88rem;margin:.6rem 0 0}
+.fel{color:#a32;min-height:1.3em;margin:.5rem 0 0;font-weight:600}
+.ok{color:#2b6a3a}
+h2{font-size:1rem;margin:1.6rem 0 .5rem;color:var(--mjuk);font-weight:600}
+ul{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:.4rem}
+li{display:flex;align-items:center;gap:.4rem;border-radius:999px;padding:.3rem .4rem .3rem .8rem;background:#fff;border-left:5px solid}
+li[data-c=S]{border-color:var(--S)} li[data-c=V]{border-color:var(--V)} li[data-c=O]{border-color:var(--O)}
+li .k{font-size:.75rem;color:var(--mjuk)}
+li button{border:0;background:#eee;border-radius:50%;width:1.6rem;height:1.6rem;line-height:1.6rem;padding:0}
+#skickat li{padding-right:.8rem;opacity:.75}
+.tom{color:var(--mjuk);font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="sida">
+
+  <form id="vyKod" hidden>
+    <h1>Skriv koden från tavlan</h1>
+    <input id="kodInput" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="stor">Fortsätt</button>
+  </form>
+
+  <form id="vyNamn" hidden>
+    <h1>Vad heter du?</h1>
+    <label for="namnInput">Ditt förnamn</label>
+    <input id="namnInput" autocomplete="given-name" maxlength="30">
+    <button class="stor">Fortsätt</button>
+    <p class="tips">Bara läraren ser ditt namn. Det visas inte på tavlan.</p>
+  </form>
+
+  <div id="vyOrd" hidden>
+    <div class="topp"><span id="vem"></span><button id="bytNamn" type="button">Inte du?</button></div>
+    <form id="ordForm">
+      <label for="ordInput">Ord som du inte förstår</label>
+      <input id="ordInput" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" enterkeyhint="done">
+      <div class="knappar">
+        <button type="button" data-c="S">Substantiv</button>
+        <button type="button" data-c="V">Verb</button>
+        <button type="button" data-c="O">Övrigt</button>
+      </div>
+      <p class="tips">Skriv ordet och tryck på ordklassen. Är du osäker? Välj det du tror – vi pratar om det sedan.</p>
+      <p class="fel" id="fel"></p>
+    </form>
+
+    <h2>Redo att skicka</h2>
+    <ul id="vantar"></ul>
+    <p class="tom" id="vantarTom">Inga ord än.</p>
+    <button class="stor" id="skicka" type="button" disabled>Skicka</button>
+
+    <h2>Du har skickat</h2>
+    <ul id="skickat"></ul>
+    <p class="tom" id="skickatTom">Inget än.</p>
+  </div>
+
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let kod = normKod(new URLSearchParams(location.search).get('s'));
+let namn = store.get('ordtavlan_namn', '');
+let vantar = [], skickat = [];
+let textLista = [], textMangd = new Set(), andaFall = '';
+const kort = { S: 'subst.', V: 'verb', O: 'övrigt' };
+
+function visa(vy) { for (const v of ['vyKod', 'vyNamn', 'vyOrd']) $(v).hidden = v !== vy; }
+
+function nasta() {
+  if (!kod) { visa('vyKod'); $('kodInput').focus(); return; }
+  if (!namn) { visa('vyNamn'); $('namnInput').focus(); return; }
+  visa('vyOrd');
+  $('vem').textContent = namn + ' · kod ' + kod;
+  vantar = store.get('ordtavlan_v_' + kod, []);
+  skickat = store.get('ordtavlan_s_' + kod, []);
+  rita();
+  $('ordInput').focus();
+  apiText(kod).then(r => { if (r.ok && r.ord) { textLista = r.ord; textMangd = new Set(r.ord); } }).catch(() => {});
+}
+
+$('vyKod').addEventListener('submit', e => {
+  e.preventDefault();
+  kod = normKod($('kodInput').value);
+  if (kod) history.replaceState(null, '', '?s=' + encodeURIComponent(kod));
+  nasta();
+});
+$('vyNamn').addEventListener('submit', e => {
+  e.preventDefault();
+  namn = normNamn($('namnInput').value);
+  if (namn) store.set('ordtavlan_namn', namn);
+  nasta();
+});
+$('bytNamn').addEventListener('click', () => {
+  $('namnInput').value = namn;
+  namn = '';
+  nasta();
+});
+
+function fel(t, ok) { $('fel').textContent = t; $('fel').classList.toggle('ok', !!ok); }
+function spara() { store.set('ordtavlan_v_' + kod, vantar); store.set('ordtavlan_s_' + kod, skickat); }
+
+function lagg(c) {
+  const w = normOrd($('ordInput').value);
+  if (!$('ordInput').value.trim()) { fel('Skriv ett ord först.'); return; }
+  if (!w) { fel('Bara bokstäver, tack (högst 40 tecken).'); return; }
+  if (vantar.some(x => x.w === w)) { fel('Det ordet ligger redan i listan.'); return; }
+  if (skickat.some(x => x.w === w)) { fel('Det ordet har du redan skickat.'); return; }
+  if (vantar.length >= 20) { fel('Skicka de här först.'); return; }
+  if (textLista.length && !finnsITexten(w, textMangd, textLista) && andaFall !== w) {
+    andaFall = w;
+    fel('Jag hittar inte ”' + w + '” i texten. Kolla stavningen – eller tryck på ordklassen en gång till om du är säker.');
+    return;
+  }
+  andaFall = '';
+  vantar.push({ w, c });
+  spara(); rita();
+  $('ordInput').value = '';
+  $('ordInput').focus();
+  fel('');
+}
+
+document.querySelectorAll('.knappar button').forEach(b => b.addEventListener('click', () => lagg(b.dataset.c)));
+$('ordForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if ($('ordInput').value.trim()) fel('Tryck på ordklassen: substantiv, verb eller övrigt.');
+});
+
+function rita() {
+  const v = $('vantar');
+  v.innerHTML = '';
+  vantar.forEach((x, i) => {
+    const li = document.createElement('li');
+    li.dataset.c = x.c;
+    li.innerHTML = '<span class="t"></span><span class="k"></span><button type="button" title="Ta bort">×</button>';
+    li.querySelector('.t').textContent = x.w;
+    li.querySelector('.k').textContent = kort[x.c];
+    li.querySelector('.k').title = 'Tryck för att byta ordklass';
+    li.querySelector('.k').style.cursor = 'pointer';
+    li.querySelector('.k').addEventListener('click', () => {
+      x.c = { S: 'V', V: 'O', O: 'S' }[x.c]; spara(); rita();
+    });
+    li.querySelector('button').addEventListener('click', () => { vantar.splice(i, 1); spara(); rita(); });
+    v.appendChild(li);
+  });
+  $('vantarTom').hidden = vantar.length > 0;
+  $('skicka').disabled = vantar.length === 0;
+  $('skicka').textContent = vantar.length ? 'Skicka ' + vantar.length + (vantar.length === 1 ? ' ord' : ' ord') : 'Skicka';
+
+  const s = $('skickat');
+  s.innerHTML = '';
+  for (const x of skickat) {
+    const li = document.createElement('li');
+    li.dataset.c = x.c;
+    li.textContent = x.w;
+    s.appendChild(li);
+  }
+  $('skickatTom').hidden = skickat.length > 0;
+}
+
+$('skicka').addEventListener('click', async () => {
+  if (!vantar.length) return;
+  const b = $('skicka');
+  b.disabled = true; b.textContent = 'Skickar …';
+  try {
+    const r = await apiPost({ action: 'send', s: kod, name: namn, words: vantar });
+    if (r.ok) {
+      skickat.push(...vantar); vantar = []; spara();
+      fel('Skickat! Hittar du fler ord kan du skicka igen.', true);
+    } else fel(r.error || 'Något gick fel. Försök igen.');
+  } catch (e) {
+    fel('Kunde inte skicka. Kolla nätet och försök igen.');
+  }
+  rita();
+});
+
+if (adressSaknas()) document.body.innerHTML = '<p style="padding:2rem">Sidan är inte färdiginställd än (adressen saknas i config.js).</p>';
+else nasta();
+</script>
+</body>
+</html>
